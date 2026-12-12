@@ -22,8 +22,9 @@ export function ChatWidget() {
 
     useEffect(() => {
         let vid = localStorage.getItem('chat_visitor_id');
-        if (!vid) {
-            vid = Math.random().toString(36).substring(7);
+        // A short id could be guessed; the chat server needs a long random one (launch fix 1).
+        if (!vid || vid.length < 16) {
+            vid = (crypto.randomUUID && crypto.randomUUID()) || (Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
             localStorage.setItem('chat_visitor_id', vid);
         }
         setVisitorId(vid);
@@ -67,7 +68,11 @@ export function ChatWidget() {
 
     const markMessagesRead = async (convId) => {
         try {
-            await fetch(`${apiUrl}/api/v1/chat/${convId}/mark_read/`, { method: 'POST' });
+            await fetch(`${apiUrl}/api/v1/chat/${convId}/mark_read/`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ visitor_id: localStorage.getItem('chat_visitor_id') || '' }),
+            });
         } catch (e) { console.error("Mark read failed", e); }
     };
 
@@ -117,7 +122,8 @@ export function ChatWidget() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     content: content,
-                    sender_type: 'visitor'
+                    sender_type: 'visitor',
+                    visitor_id: visitorId
                 })
             });
             if (!res.ok) throw new Error("Failed to send");
@@ -145,7 +151,7 @@ export function ChatWidget() {
 
         const fetchMessages = async () => {
             try {
-                const res = await fetch(`${apiUrl}/api/v1/chat/${conversationId}/`);
+                const res = await fetch(`${apiUrl}/api/v1/chat/${conversationId}/?visitor_id=${encodeURIComponent(visitorId)}`);
                 if (!res.ok) return;
                 const data = await res.json();
                 const conversation = data.data || data;
